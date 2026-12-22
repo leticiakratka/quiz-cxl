@@ -280,8 +280,8 @@
         var nq = C.screens.filter(function (x) { return /^(single|multi|input|statement)$/.test(x.type); }).length;
         return '<div class="cover">' +
           (sc.image ? '<div class="cover-hero"><img class="cover-img" src="' + esc(sc.image) + '" alt="" width="460" height="460" fetchpriority="high">' +
-            '<div class="cover-who"><b>' + esc(sc.nome || 'Leticia Kratka') + '</b><span>' + esc(sc.cargo || 'Consultora financeira · Criadora do Caixa Livre') + '</span></div></div>' : '') +
-          '<p class="cover-kicker">' + esc(sc.kicker || 'Análise gratuita · Caixa Livre') + '</p>' +
+            '<div class="cover-who"><b>' + esc(sc.nome || 'Leticia Kratka') + '</b><span>' + esc(sc.cargo || 'Consultora financeira') + '</span></div></div>' : '') +
+          '<p class="cover-kicker">' + esc(sc.kicker || 'Análise financeira gratuita') + '</p>' +
           '<h1 class="cover-title">' + destaca(abTexto('[data-lck-headline]', sc.title)) + '</h1>' +
           (sc.subtitle ? '<p class="cover-sub">' + abTexto('[data-lck-subheadline]', sc.subtitle) + '</p>' : '') +
           '<button class="btn btn-go" data-act="next">' + tpl(sc.button) + ' <span aria-hidden="true">→</span></button>' +

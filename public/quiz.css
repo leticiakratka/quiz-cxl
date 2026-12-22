@@ -568,3 +568,11 @@ body {
 @media (min-width: 520px) { .cover-hero { margin: 0; } .cover .cover-title { font-size: 38px; } }
 @media (max-height: 680px) { .cover .cover-title { font-size: 28px; } .cover-kicker { margin-top: 14px; } .cover .btn-go { margin-top: 18px; } }
 @media (max-width: 380px) { .cover-who span { font-size: 9.5px; letter-spacing: .1em; } }
+/* capa: foto inteira (sem cortar o rosto), menor e fundindo nas bordas */
+.cover .cover-hero .cover-img {
+  width: min(78vw, 330px); height: min(78vw, 330px); margin: 14px auto 0; object-fit: cover; object-position: 50% 0;
+  -webkit-mask-image: radial-gradient(closest-side at 50% 46%, #000 72%, transparent 100%);
+  mask-image: radial-gradient(closest-side at 50% 46%, #000 72%, transparent 100%);
+}
+.cover-who { bottom: 4px; }
+@media (max-height: 680px) { .cover .cover-hero .cover-img { width: 230px; height: 230px; } }
