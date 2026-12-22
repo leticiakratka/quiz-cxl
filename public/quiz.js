@@ -267,22 +267,28 @@
       var sc = C && C.screens && C.screens[S.i];
       if (!sc || sc.type !== 'cover') return;
       var h = app.querySelector('.cover-title'), s = app.querySelector('.cover-sub');
-      if (h) h.innerHTML = abTexto('[data-lck-headline]', sc.title);
+      if (h) h.innerHTML = destaca(abTexto('[data-lck-headline]', sc.title));
       if (s) s.innerHTML = abTexto('[data-lck-subheadline]', sc.subtitle);
     }).observe(box, { childList: true, characterData: true, subtree: true });
   })();
 
   /* ------------------------------------------------------------- renderizadores */
+  function destaca(t) { t = String(t || ''); if (/</.test(t)) return t; var i = t.lastIndexOf(', '); return i > 0 ? t.slice(0, i + 1) + ' <em>' + t.slice(i + 2) + '</em>' : t; }
   var R = {
     cover: {
       html: function (sc) {
+        var nq = C.screens.filter(function (x) { return /^(single|multi|input|statement)$/.test(x.type); }).length;
         return '<div class="cover">' +
-          (sc.image ? '<img class="cover-img" src="' + esc(sc.image) + '" alt="" width="460" height="460" fetchpriority="high">' : '') +
-          '<h1 class="cover-title">' + abTexto('[data-lck-headline]', sc.title) + '</h1>' +
-          (sc.subtitle ? '<p class="cover-sub serif">' + abTexto('[data-lck-subheadline]', sc.subtitle) + '</p>' : '') +
-          '<button class="btn" data-act="next">' + tpl(sc.button) + '</button>' +
+          (sc.image ? '<div class="cover-hero"><img class="cover-img" src="' + esc(sc.image) + '" alt="" width="460" height="460" fetchpriority="high">' +
+            '<div class="cover-who"><b>' + esc(sc.nome || 'Leticia Kratka') + '</b><span>' + esc(sc.cargo || 'Consultora financeira · Criadora do Caixa Livre') + '</span></div></div>' : '') +
+          '<p class="cover-kicker">' + esc(sc.kicker || 'Análise gratuita · Caixa Livre') + '</p>' +
+          '<h1 class="cover-title">' + destaca(abTexto('[data-lck-headline]', sc.title)) + '</h1>' +
+          (sc.subtitle ? '<p class="cover-sub">' + abTexto('[data-lck-subheadline]', sc.subtitle) + '</p>' : '') +
+          '<button class="btn btn-go" data-act="next">' + tpl(sc.button) + ' <span aria-hidden="true">→</span></button>' +
+          '<p class="cover-time">' + esc(sc.tempo || 'Leva poucos minutos.') + '</p>' +
           (sc.linkText ? '<button class="link" data-act="saved">' + tpl(sc.linkText) + '</button>' : '') +
-          (sc.small ? '<p class="small">' + tpl(sc.small) + '</p>' : '') + '</div>';
+          (sc.small ? '<p class="small">' + tpl(sc.small) + '</p>' : '') +
+          '<div class="cover-stats"><div><span>Perguntas</span><b>' + nq + ' rápidas</b></div><div><span>Resultado</span><b>Personalizado</b></div><div><span>Custo</span><b>Gratuito</b></div></div></div>';
       },
       bind: function () {
         app.querySelector('[data-act=next]').onclick = next;
