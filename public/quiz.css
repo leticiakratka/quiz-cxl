@@ -546,8 +546,8 @@ body {
 .cover { justify-content: flex-start; text-align: left; padding-top: 0; }
 .cover-hero { position: relative; margin: 0 -18px; }
 .cover .cover-hero .cover-img {
-  width: 100%; height: min(62vw, 300px); min-height: 0; border: 0; border-radius: 0; box-shadow: none; object-position: 50% 6%;
-  -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 100%); mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
+  width: 100%; height: min(86vw, 400px); min-height: 0; border: 0; border-radius: 0; box-shadow: none; object-position: 50% 0;
+  -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent 100%); mask-image: linear-gradient(to bottom, #000 62%, transparent 100%);
 }
 .cover-who { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; }
 .cover-who b { display: block; font-family: var(--serif); font-style: italic; font-weight: 500; font-size: 21px; color: var(--creme); text-shadow: 0 2px 14px #000; }
@@ -568,11 +568,4 @@ body {
 @media (min-width: 520px) { .cover-hero { margin: 0; } .cover .cover-title { font-size: 38px; } }
 @media (max-height: 680px) { .cover .cover-title { font-size: 28px; } .cover-kicker { margin-top: 14px; } .cover .btn-go { margin-top: 18px; } }
 @media (max-width: 380px) { .cover-who span { font-size: 9.5px; letter-spacing: .1em; } }
-/* capa: foto inteira (sem cortar o rosto), menor e fundindo nas bordas */
-.cover .cover-hero .cover-img {
-  width: min(78vw, 330px); height: min(78vw, 330px); margin: 14px auto 0; object-fit: cover; object-position: 50% 0;
-  -webkit-mask-image: radial-gradient(closest-side at 50% 46%, #000 72%, transparent 100%);
-  mask-image: radial-gradient(closest-side at 50% 46%, #000 72%, transparent 100%);
-}
-.cover-who { bottom: 4px; }
-@media (max-height: 680px) { .cover .cover-hero .cover-img { width: 230px; height: 230px; } }
+@media (max-height: 680px) { .cover .cover-hero .cover-img { height: min(80vw, 320px); } }
