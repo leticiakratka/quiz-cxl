@@ -21,7 +21,7 @@
  *   POST /api/admin/restore?id=N      volta uma publicação antiga pro rascunho
  *   GET  /api/admin/leads?q=&page=&from=&to=   lista de leads (período em ISO, to exclusivo)
  *   GET  /api/admin/leads.csv?q=&from=&to=     exportação (mesmo filtro da tela)
- *   GET  /api/admin/funnel?from=&to= (ou days=30)  sessões que chegaram em cada tela + vendas do quiz (KV da CAPI)
+ *   GET  /api/admin/funnel?from=&to= (ou days=30)  sessões que chegaram em cada tela + vendas do quiz (tabela vendas, copiada da KV da CAPI a cada 30 min junto com as visitas)
  *
  * O resto é arquivo estático da pasta public/ (quiz em /, painel em /admin/).
  * As tabelas se criam sozinhas no primeiro acesso (schema.sql tem o mesmo SQL).
@@ -38,6 +38,11 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS sessions (sid TEXT PRIMARY KEY, steps TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_sessions_created ON sessions(created_at)`,
   /* registro dos envios do lead pro CRM (webhook), últimos 200 */
+  /* vendas guardadas de vez (a lista da KV da CAPI só segura as últimas 100) */
+  `CREATE TABLE IF NOT EXISTS vendas (invoice TEXT PRIMARY KEY, pago_em TEXT NOT NULL, valor REAL NOT NULL DEFAULT 0, campanha TEXT, versao TEXT, ext TEXT, origem TEXT)`,
+  `CREATE INDEX IF NOT EXISTS idx_vendas_pago ON vendas(pago_em)`,
+  /* sha256 do sid de cada sessão: é o external_id que a CAPI manda na venda, liga a venda à visita do quiz */
+  `CREATE TABLE IF NOT EXISTS sessao_hash (hash TEXT PRIMARY KEY, sid TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS webhook_envios (id INTEGER PRIMARY KEY AUTOINCREMENT, criado_em TEXT NOT NULL, teste INTEGER, destino TEXT, status INTEGER, ok INTEGER, tentativas INTEGER, resposta TEXT, email TEXT)`
 ];
 let schemaPronto = false;
@@ -270,26 +275,62 @@ function filtroLeads(url) {
 const ROBO_UA = /bot|crawler|spider|crawling|headless|lighthouse|facebookexternalhit|facebot|meta-externalagent|meta-externalfetcher|preview|prerender/i;
 const CORTE_ROBO = '2026-10-20T18:04:10.000Z';
 
-/* vendas: lidas (só leitura) da lista que o worker lck-tracking-meta-capi grava na KV TRACKING a
-   cada venda da Eduzz. Conta como venda do quiz a que tem "QUIZ" no nome da campanha, a partir de
-   20/10/2026 (antes disso [QUIZ] era o quiz antigo do xQuiz). Mesma invoice reenviada conta uma vez. */
+/* vendas do quiz
+   A fonte é a lista "eventos_eduzz" que o worker lck-tracking-meta-capi grava na KV TRACKING a cada
+   venda da Eduzz (só leitura aqui). Essa lista guarda só as últimas 100 vendas, então cada venda é
+   copiada pra tabela vendas do D1 do quiz (de hora em hora pelo cron e a cada abertura do funil) e
+   nunca mais some. É venda do quiz a que bate em qualquer um destes:
+   - o external_id (sha256 do sid) é de uma sessão do quiz;
+   - a versão do teste A/B é de um teste do quiz (147cf977 = Teste Headline - Quiz Caixa Livre);
+   - a campanha tem "QUIZ" no nome (a partir de 20/10/2026; antes disso [QUIZ] era o xQuiz). */
 const QUIZ_DESDE = '2026-10-20T03:00:00.000Z';
-async function vendasDoQuiz(env, desde, ate) {
-  if (!env.TRACKING) return { n: 0, valor: 0 };
-  let lista = [];
-  try { lista = JSON.parse((await env.TRACKING.get('eventos_eduzz')) || '[]'); } catch (e) { return { n: 0, valor: 0, erro: true }; }
-  const ini = desde > QUIZ_DESDE ? desde : QUIZ_DESDE, vistas = new Set();
-  let n = 0, valor = 0;
-  for (const it of lista) {
-    if (!it || it.ignorado) continue;
-    const quando = it.montado_em || '';
-    if (quando < ini || quando >= ate || !/quiz/i.test((it.utms && it.utms.campaign) || '')) continue;
-    const id = it.invoice_id || it.transaction_id || quando;
-    if (vistas.has(id)) continue;
-    vistas.add(id); n++;
-    valor += Number(it.evento && it.evento.custom_data && it.evento.custom_data.value) || 0;
+const QUIZ_VERSOES = ['147cf977'];
+async function sha256Hex(t) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+async function sincronizaVendas(env) {
+  await ensureSchema(env);
+  /* hash das sessões que ainda não têm (aos poucos, pra caber no limite de CPU) */
+  const novas = (await env.DB.prepare('SELECT sid FROM sessions WHERE sid NOT IN (SELECT sid FROM sessao_hash) LIMIT 400').all()).results;
+  if (novas.length) {
+    const st = [];
+    for (const r of novas) st.push(env.DB.prepare('INSERT OR IGNORE INTO sessao_hash (hash, sid) VALUES (?1, ?2)').bind(await sha256Hex(r.sid), r.sid));
+    await env.DB.batch(st);
   }
-  return { n, valor: Math.round(valor * 100) / 100 };
+  if (!env.TRACKING) return;
+  let lista = [];
+  try { lista = JSON.parse((await env.TRACKING.get('eventos_eduzz')) || '[]'); } catch (e) { return; }
+  const st = [];
+  for (const it of lista) {
+    if (!it || it.ignorado || !it.invoice_id) continue;
+    const ev = it.evento || {}, ud = ev.user_data || {};
+    const ext = Array.isArray(ud.external_id) ? ud.external_id[0] : ud.external_id;
+    st.push(env.DB.prepare('INSERT OR IGNORE INTO vendas (invoice, pago_em, valor, campanha, versao, ext, origem) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)').bind(
+      String(it.invoice_id), it.montado_em || agora(), Number(ev.custom_data && ev.custom_data.value) || 0,
+      corta(it.utms && it.utms.campaign, 300) || null, it.versao_pagina || null, ext || null, 'kv'));
+  }
+  if (st.length) await env.DB.batch(st);
+}
+/* sem cron (a conta grátis já usa os 5 permitidos): a cópia roda junto com as visitas do quiz, no
+   máximo 1 vez a cada 30 min (trava no cache da Cloudflare). 100 vendas na KV duram semanas. */
+async function sincronizaDeVezEmQuando(env, request) {
+  try {
+    const trava = new Request(new URL('/__sync-vendas', request.url).toString());
+    if (await caches.default.match(trava)) return;
+    await caches.default.put(trava, new Response('1', { headers: { 'Cache-Control': 'max-age=1800' } }));
+    await sincronizaVendas(env);
+  } catch (e) { console.error('sync vendas: ' + String(e).slice(0, 160)); }
+}
+async function vendasDoQuiz(env, desde, ate) {
+  try { await sincronizaVendas(env); } catch (e) { console.error('sync vendas: ' + String(e).slice(0, 160)); }
+  const ini = desde > QUIZ_DESDE ? desde : QUIZ_DESDE;
+  const versoes = QUIZ_VERSOES.map((v) => "versao LIKE '" + v + "-%'").join(' OR ');
+  const r = await env.DB.prepare(
+    `SELECT COUNT(*) AS n, COALESCE(SUM(valor), 0) AS valor FROM vendas WHERE pago_em >= ?1 AND pago_em < ?2 AND (
+       ext IN (SELECT hash FROM sessao_hash) OR ${versoes} OR campanha LIKE '%quiz%')`
+  ).bind(ini, ate).first();
+  return { n: r.n, valor: Math.round(r.valor * 100) / 100 };
 }
 
 function csvCampo(v) {
@@ -298,13 +339,20 @@ function csvCampo(v) {
 }
 
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(sincronizaVendas(env).catch((e) => console.error('cron vendas: ' + String(e).slice(0, 160))));
+  },
+
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const p = url.pathname;
 
     if (!p.startsWith('/api/')) {
       if (p === '/admin') return Response.redirect(new URL('/admin/', url), 301);
-      if ((p === '/' || p === '/index.html') && (request.method === 'GET' || request.method === 'HEAD')) return paginaQuiz(request, env, ctx);
+      if ((p === '/' || p === '/index.html') && (request.method === 'GET' || request.method === 'HEAD')) {
+        ctx.waitUntil(sincronizaDeVezEmQuando(env, request));
+        return paginaQuiz(request, env, ctx);
+      }
       return env.ASSETS.fetch(request);
     }
 

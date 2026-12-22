@@ -18,6 +18,8 @@
   "kv_namespaces": [
     { "binding": "TRACKING", "id": "2cc09a455ff84ca087c4c4016b7bb667" }
   ],
+  // sem cron: a conta grátis já usa os 5 permitidos. A cópia das vendas roda junto com as visitas.
+  "triggers": { "crons": [] },
   "d1_databases": [
     {
       "binding": "DB",

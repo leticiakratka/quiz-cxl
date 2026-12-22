@@ -12,3 +12,6 @@ CREATE INDEX IF NOT EXISTS idx_sessions_created ON sessions(created_at);
 
 -- registro dos envios do lead pro CRM (webhook), últimos 200
 CREATE TABLE IF NOT EXISTS webhook_envios (id INTEGER PRIMARY KEY AUTOINCREMENT, criado_em TEXT NOT NULL, teste INTEGER, destino TEXT, status INTEGER, ok INTEGER, tentativas INTEGER, resposta TEXT, email TEXT);
+CREATE TABLE IF NOT EXISTS vendas (invoice TEXT PRIMARY KEY, pago_em TEXT NOT NULL, valor REAL NOT NULL DEFAULT 0, campanha TEXT, versao TEXT, ext TEXT, origem TEXT);
+CREATE INDEX IF NOT EXISTS idx_vendas_pago ON vendas(pago_em);
+CREATE TABLE IF NOT EXISTS sessao_hash (hash TEXT PRIMARY KEY, sid TEXT NOT NULL);
